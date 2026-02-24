@@ -65,6 +65,8 @@ class InboxPanel(QFrame):
     task_clicked = pyqtSignal(str)
     task_dropped = pyqtSignal(str, int)   # task_id, quadrant (0 = inbox)
     quick_add = pyqtSignal(str)           # title of new task to add
+    task_send_to_ideas = pyqtSignal(str)  # task_id → convert task to idea
+    task_mark_done = pyqtSignal(str)      # task_id → mark as elvegzett
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -172,6 +174,7 @@ class InboxPanel(QFrame):
             [
                 t for t in tasks
                 if t.quadrant == 0
+                and t.status != "elvegzett"
                 and (not filter_text or filter_text.lower() in t.title.lower())
             ],
             key=lambda t: t.order,
@@ -182,6 +185,8 @@ class InboxPanel(QFrame):
             card.deleted.connect(self.task_deleted.emit)
             card.edit_requested.connect(self.task_edit_requested.emit)
             card.clicked.connect(self.task_clicked.emit)
+            card.send_to_ideas.connect(self.task_send_to_ideas.emit)
+            card.mark_done.connect(self.task_mark_done.emit)
             self.card_layout.insertWidget(self.card_layout.count() - 1, card)
 
         self.count_label.setText(str(len(inbox_tasks)))

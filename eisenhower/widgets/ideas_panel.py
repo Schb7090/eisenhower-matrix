@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QScrollArea,
     QWidget,
     QLineEdit,
+    QMenu,
 )
 
 from models import Task
@@ -51,6 +52,7 @@ _SCROLLBAR_QSS = """
 class IdeaCard(QFrame):
     delete_requested = pyqtSignal(str)
     drag_started = pyqtSignal()
+    send_to_inbox = pyqtSignal(str)    # idea_id → promote to inbox task
 
     def __init__(self, idea: Task, parent=None):
         super().__init__(parent)
@@ -124,11 +126,35 @@ class IdeaCard(QFrame):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self._drag_start_pos = None
 
+    def contextMenuEvent(self, event):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #2C2C2E;
+                color: #F5F5F7;
+                border: 1px solid #3A3A3C;
+                border-radius: 8px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 20px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #3A3A3C;
+            }
+        """)
+        inbox_action = menu.addAction("📥  Küldés: Beérkező")
+        action = menu.exec(event.globalPos())
+        if action == inbox_action:
+            self.send_to_inbox.emit(self.idea.id)
+
 
 class IdeasPanel(QFrame):
     """Panel 2: Ötletek"""
     idea_deleted = pyqtSignal(str)
-    idea_added = pyqtSignal(str) # Emits title
+    idea_added = pyqtSignal(str)           # Emits title
+    idea_send_to_inbox = pyqtSignal(str)   # idea_id → promote to inbox task
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -213,4 +239,5 @@ class IdeasPanel(QFrame):
         for idea in ideas:
             card = IdeaCard(idea)
             card.delete_requested.connect(self.idea_deleted.emit)
+            card.send_to_inbox.connect(self.idea_send_to_inbox.emit)
             self.list_layout.insertWidget(self.list_layout.count() - 1, card)

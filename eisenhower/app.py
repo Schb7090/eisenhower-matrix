@@ -555,15 +555,20 @@ class MainWindow(QMainWindow):
         self.inbox_panel.task_clicked.connect(self._show_detail)
         self.inbox_panel.task_dropped.connect(self._move_task)
         self.inbox_panel.quick_add.connect(self._quick_add_inbox)
-        
+        self.inbox_panel.task_send_to_ideas.connect(self._task_to_idea)
+        self.inbox_panel.task_mark_done.connect(self._mark_task_done)
+
         # Ideas panel
         self.ideas_panel = IdeasPanel()
         self.ideas_panel.idea_deleted.connect(self._delete_idea)
         self.ideas_panel.idea_added.connect(self._add_idea)
-        
+        self.ideas_panel.idea_send_to_inbox.connect(self._idea_to_inbox)
+
         # Completed panel
         self.completed_panel = CompletedPanel()
         self.completed_panel.perm_delete_requested.connect(self._perm_delete_completed)
+        self.completed_panel.task_restore_to_inbox.connect(self._restore_to_inbox)
+        self.completed_panel.task_clicked.connect(self._show_detail)
         
         # Combined custom sidebar layout
         self.sidebar_system = SidebarSystem(self.inbox_panel, self.ideas_panel, self.completed_panel)
@@ -582,6 +587,8 @@ class MainWindow(QMainWindow):
             panel.task_clicked.connect(self._show_detail)
             panel.task_dropped_at.connect(self._move_task_at)
             panel.add_task_requested.connect(self._add_task)
+            panel.task_send_to_ideas.connect(self._task_to_idea)
+            panel.task_mark_done.connect(self._mark_task_done)
             grid.addWidget(panel, row, col)
             self.quadrants[q] = panel
 
@@ -666,6 +673,9 @@ class MainWindow(QMainWindow):
         task = self._find_task(task_id)
         if task and task.quadrant != new_quadrant:
             task.quadrant = new_quadrant
+            # Clear completed status when dragging back
+            if task.status == "elvegzett":
+                task.status = None
             self._save_and_refresh()
 
     def _move_task_at(self, task_id: str, new_quadrant: int, position: int):
@@ -686,6 +696,9 @@ class MainWindow(QMainWindow):
             return
 
         task.quadrant = new_quadrant
+        # Clear completed status when dragging back to a quadrant
+        if task.status == "elvegzett":
+            task.status = None
 
         # Get all tasks in the target quadrant sorted by order, excluding the moved one
         siblings = sorted(
@@ -755,6 +768,40 @@ class MainWindow(QMainWindow):
         idea = next((i for i in self.ideas if i.id == task_id), None)
         if idea:
             self.ideas.remove(idea)
+            self._save_and_refresh()
+
+    def _task_to_idea(self, task_id: str):
+        """Convert an inbox task into an idea."""
+        task = self._find_task(task_id)
+        if task:
+            self.tasks.remove(task)
+            task.status = None
+            task.quadrant = 0
+            self.ideas.append(task)
+            self._save_and_refresh()
+
+    def _mark_task_done(self, task_id: str):
+        """Mark a task as completed (elvegzett) via context menu."""
+        task = self._find_task(task_id)
+        if task:
+            task.status = "elvegzett"
+            self._save_and_refresh()
+
+    def _idea_to_inbox(self, idea_id: str):
+        """Promote an idea to an inbox task."""
+        idea = next((i for i in self.ideas if i.id == idea_id), None)
+        if idea:
+            self.ideas.remove(idea)
+            idea.quadrant = 0
+            self.tasks.append(idea)
+            self._save_and_refresh()
+
+    def _restore_to_inbox(self, task_id: str):
+        """Unmark a completed task and move it back to the inbox."""
+        task = self._find_task(task_id)
+        if task:
+            task.status = None
+            task.quadrant = 0
             self._save_and_refresh()
 
     def _perm_delete_completed(self, task_id: str):

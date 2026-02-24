@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QGraphicsDropShadowEffect,
+    QMenu,
 )
 
 from models import Task
@@ -47,6 +48,8 @@ class TaskCard(QFrame):
     edit_requested = pyqtSignal(str)   # task id
     clicked = pyqtSignal(str)          # task id — single click opens detail
     drag_started = pyqtSignal()
+    send_to_ideas = pyqtSignal(str)    # task id → convert to idea
+    mark_done = pyqtSignal(str)        # task id → set status elvegzett
 
     def __init__(self, task: Task, parent=None):
         super().__init__(parent)
@@ -189,3 +192,29 @@ class TaskCard(QFrame):
         self._did_drag = False
         self._drag_start_pos = None
         super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #2C2C2E;
+                color: #F5F5F7;
+                border: 1px solid #3A3A3C;
+                border-radius: 8px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 8px 20px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background-color: #3A3A3C;
+            }
+        """)
+        ideas_action = menu.addAction("💡  Küldés: Ötletek")
+        done_action = menu.addAction("✓  Megjelölés: Kész")
+        action = menu.exec(event.globalPos())
+        if action == ideas_action:
+            self.send_to_ideas.emit(self.task.id)
+        elif action == done_action:
+            self.mark_done.emit(self.task.id)

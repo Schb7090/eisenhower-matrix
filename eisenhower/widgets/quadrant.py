@@ -83,9 +83,10 @@ class QuadrantPanel(QFrame):
     task_deleted = pyqtSignal(str)
     task_edit_requested = pyqtSignal(str)
     task_clicked = pyqtSignal(str)         # single click → detail panel
-    task_dropped = pyqtSignal(str, int)
     task_dropped_at = pyqtSignal(str, int, int)  # task_id, quadrant, position
     add_task_requested = pyqtSignal(int)
+    task_send_to_ideas = pyqtSignal(str)   # task_id → convert to idea
+    task_mark_done = pyqtSignal(str)       # task_id → mark as elvegzett
 
     def __init__(self, quadrant: int, parent=None):
         super().__init__(parent)
@@ -194,6 +195,7 @@ class QuadrantPanel(QFrame):
             [
                 t for t in tasks
                 if t.quadrant == self.quadrant
+                and t.status != "elvegzett"
                 and (not filter_text or filter_text.lower() in t.title.lower())
             ],
             key=lambda t: t.order,
@@ -204,6 +206,8 @@ class QuadrantPanel(QFrame):
             card.deleted.connect(self.task_deleted.emit)
             card.edit_requested.connect(self.task_edit_requested.emit)
             card.clicked.connect(self.task_clicked.emit)
+            card.send_to_ideas.connect(self.task_send_to_ideas.emit)
+            card.mark_done.connect(self.task_mark_done.emit)
             self.card_layout.insertWidget(self.card_layout.count() - 1, card)
 
         self.count_label.setText(str(len(quadrant_tasks)))
@@ -273,8 +277,6 @@ class QuadrantPanel(QFrame):
     def dropEvent(self, event: QDropEvent):
         task_id = event.mimeData().text()
         drop_index = self._get_drop_index(event.position().toPoint())
-        self.task_dropped.emit(task_id, self.quadrant)
-        # Emit position signal for reordering
         self.task_dropped_at.emit(task_id, self.quadrant, drop_index)
         event.acceptProposedAction()
         self.setStyleSheet(self._base_qss())
