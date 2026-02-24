@@ -29,7 +29,7 @@ from PyQt6.QtWidgets import (
 from datetime import date
 
 from models import Task
-from widgets.task_card import QUADRANT_ACCENT_COLORS
+from widgets.task_card import QUADRANT_ACCENT_COLORS, STATUS_COLORS, TaskCard
 
 # Import quadrant names for the combo box
 from widgets.quadrant import QUADRANT_NAMES_CLEAN
@@ -181,6 +181,64 @@ class DetailPanel(QFrame):
         q_row.addWidget(self.quadrant_combo)
         q_row.addStretch()
         root.addLayout(q_row)
+
+        root.addSpacing(14)
+
+        # ── Status segmented control ──
+        status_label = QLabel("Státusz")
+        status_label.setFont(QFont("Segoe UI Variable", 12, QFont.Weight.Medium))
+        status_label.setStyleSheet(f"color: {_SECONDARY_TEXT}; background: transparent;")
+        root.addWidget(status_label)
+
+        root.addSpacing(6)
+
+        status_row = QHBoxLayout()
+        status_row.setSpacing(4)
+
+        status_frame = QFrame()
+        status_frame.setStyleSheet(f"""
+            QFrame {{
+                background: {_SURFACE_VARIANT};
+                border-radius: 8px;
+                padding: 3px;
+            }}
+        """)
+        status_inner = QHBoxLayout(status_frame)
+        status_inner.setContentsMargins(3, 3, 3, 3)
+        status_inner.setSpacing(3)
+
+        self.status_buttons: dict[str, QPushButton] = {}
+        for key, info in STATUS_COLORS.items():
+            btn = QPushButton(info["label"])
+            btn.setCheckable(True)
+            btn.setFont(QFont("Segoe UI Variable", 11))
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            color = info["color"]
+            r, g, b = TaskCard._hex_to_rgb(color)
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background: transparent;
+                    color: {_SECONDARY_TEXT};
+                    border: none;
+                    border-radius: 6px;
+                    padding: 6px 12px;
+                    font-family: {_FONT};
+                }}
+                QPushButton:hover {{
+                    background: rgba({r},{g},{b}, 0.12);
+                    color: {_PRIMARY_TEXT};
+                }}
+                QPushButton:checked {{
+                    background: rgba({r},{g},{b}, 0.25);
+                    color: {color};
+                    font-weight: 600;
+                }}
+            """)
+            btn.toggled.connect(lambda checked, k=key: self._on_status_toggled(k, checked))
+            status_inner.addWidget(btn)
+            self.status_buttons[key] = btn
+
+        root.addWidget(status_frame)
 
         root.addSpacing(14)
 
@@ -369,24 +427,55 @@ class DetailPanel(QFrame):
         self.quadrant_combo.setCurrentIndex(task.quadrant)
         self.quadrant_combo.blockSignals(False)
 
+        # Status
+        for key, btn in self.status_buttons.items():
+            btn.blockSignals(True)
+            btn.setChecked(task.status == key)
+            btn.blockSignals(False)
+
     # ── Slots ─────────────────────────────────────────────────
+
+    def _sync_readme(self):
+        """Update README.md in the project folder if it exists."""
+        if self._task and self._task.folder_path and os.path.isdir(self._task.folder_path):
+            self._write_project_readme(self._task.folder_path)
 
     def _on_title_changed(self):
         if self._task and self.title_edit.text().strip():
             self._task.title = self.title_edit.text().strip()
             self.task_updated.emit()
+            self._sync_readme()
+
+    def _on_status_toggled(self, key: str, checked: bool):
+        if not self._task:
+            return
+        if checked:
+            # Uncheck other buttons (radio behavior)
+            for k, btn in self.status_buttons.items():
+                if k != key:
+                    btn.blockSignals(True)
+                    btn.setChecked(False)
+                    btn.blockSignals(False)
+            self._task.status = key
+        else:
+            # Toggling off → no status
+            self._task.status = None
+        self.task_updated.emit()
+        self._sync_readme()
 
     def _on_desc_changed(self):
         if self._task:
             self._task.description = self.desc_edit.toPlainText().strip()
             self.task_updated.emit()
+            self._sync_readme()
 
     def _on_quadrant_changed(self, index: int):
         if self._task:
             new_q = self.quadrant_combo.currentData()
-            if new_q and self._task.quadrant != new_q:
+            if new_q is not None and self._task.quadrant != new_q:
                 self._task.quadrant = new_q
                 self.task_updated.emit()
+                self._sync_readme()
 
     def _on_deadline_toggled(self, checked: bool):
         self.deadline_edit.setVisible(checked)
@@ -396,11 +485,13 @@ class DetailPanel(QFrame):
             else:
                 self._task.deadline = None
             self.task_updated.emit()
+            self._sync_readme()
 
     def _on_deadline_changed(self, qdate):
         if self._task and self.deadline_check.isChecked():
             self._task.deadline = qdate.toString("yyyy-MM-dd")
             self.task_updated.emit()
+            self._sync_readme()
 
     def _toggle_drive_input(self):
         self.drive_input_frame.setVisible(not self.drive_input_frame.isVisible())

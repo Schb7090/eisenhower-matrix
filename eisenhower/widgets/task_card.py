@@ -27,6 +27,12 @@ QUADRANT_ACCENT_COLORS = {
     4: "#6E6E73",   # gray
 }
 
+STATUS_COLORS = {
+    "tervezes":    {"label": "🔴 Tervezés",    "color": "#CF6679"},
+    "folyamatban": {"label": "🟡 Folyamatban", "color": "#F5A623"},
+    "elvegzett":   {"label": "✅ Elvégzett",    "color": "#4CAF50"},
+}
+
 # Card surface
 _CARD_BG = "#2C2C2E"
 _CARD_HOVER = "#3A3A3C"
@@ -103,6 +109,20 @@ class TaskCard(QFrame):
         self.delete_btn.clicked.connect(lambda: self.deleted.emit(self.task.id))
         top_row.addWidget(self.delete_btn, alignment=Qt.AlignmentFlag.AlignTop)
         main_layout.addLayout(top_row)
+
+        # ── Status pill ──
+        if self.task.status and self.task.status in STATUS_COLORS:
+            info = STATUS_COLORS[self.task.status]
+            r, g, b = self._hex_to_rgb(info["color"])
+            pill = QLabel(f"  {info['label']}  ")
+            pill.setFont(QFont("Segoe UI Variable", 10))
+            pill.setStyleSheet(f"""
+                color: {info['color']};
+                background: rgba({r},{g},{b}, 0.30);
+                border-radius: 8px;
+                padding: 4px 10px;
+            """)
+            main_layout.addWidget(pill, alignment=Qt.AlignmentFlag.AlignLeft)
 
         # ── Deadline chip ──
         if self.task.deadline:

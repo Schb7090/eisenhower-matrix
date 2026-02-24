@@ -84,6 +84,7 @@ class QuadrantPanel(QFrame):
     task_edit_requested = pyqtSignal(str)
     task_clicked = pyqtSignal(str)         # single click → detail panel
     task_dropped = pyqtSignal(str, int)
+    task_dropped_at = pyqtSignal(str, int, int)  # task_id, quadrant, position
     add_task_requested = pyqtSignal(int)
 
     def __init__(self, quadrant: int, parent=None):
@@ -185,11 +186,18 @@ class QuadrantPanel(QFrame):
             if item.widget():
                 item.widget().deleteLater()
 
-        quadrant_tasks = [
-            t for t in tasks
-            if t.quadrant == self.quadrant
-            and (not filter_text or filter_text.lower() in t.title.lower())
-        ]
+        # Remove drop indicator if present
+        if hasattr(self, '_drop_indicator') and self._drop_indicator:
+            self._drop_indicator.hide()
+
+        quadrant_tasks = sorted(
+            [
+                t for t in tasks
+                if t.quadrant == self.quadrant
+                and (not filter_text or filter_text.lower() in t.title.lower())
+            ],
+            key=lambda t: t.order,
+        )
 
         for task in quadrant_tasks:
             card = TaskCard(task)
@@ -200,17 +208,74 @@ class QuadrantPanel(QFrame):
 
         self.count_label.setText(str(len(quadrant_tasks)))
 
+    def _get_drop_index(self, pos) -> int:
+        """Calculate the insert position based on cursor Y coordinate."""
+        mapped = self.card_container.mapFrom(self, pos)
+        y = mapped.y()
+        for i in range(self.card_layout.count() - 1):  # -1 for stretch
+            w = self.card_layout.itemAt(i).widget()
+            if w and y < w.y() + w.height() // 2:
+                return i
+        return self.card_layout.count() - 1  # before stretch
+
+    def _show_drop_indicator(self, pos):
+        """Show a 2px accent-colored line at the drop position."""
+        if not hasattr(self, '_drop_indicator'):
+            self._drop_indicator = QFrame(self.card_container)
+            self._drop_indicator.setFixedHeight(2)
+            self._drop_indicator.setStyleSheet(f"background: {self._accent};")
+            self._drop_indicator.raise_()
+
+        idx = self._get_drop_index(pos)
+        mapped = self.card_container.mapFrom(self, pos)
+
+        # Calculate Y position for the indicator
+        if idx < self.card_layout.count() - 1:
+            w = self.card_layout.itemAt(idx).widget()
+            if w:
+                indicator_y = w.y() - 3
+            else:
+                indicator_y = mapped.y()
+        else:
+            # After last card
+            last_idx = self.card_layout.count() - 2
+            if last_idx >= 0:
+                w = self.card_layout.itemAt(last_idx).widget()
+                if w:
+                    indicator_y = w.y() + w.height() + 1
+                else:
+                    indicator_y = mapped.y()
+            else:
+                indicator_y = 4
+
+        self._drop_indicator.setGeometry(4, indicator_y, self.card_container.width() - 8, 2)
+        self._drop_indicator.show()
+
+    def _hide_drop_indicator(self):
+        if hasattr(self, '_drop_indicator') and self._drop_indicator:
+            self._drop_indicator.hide()
+
     # ── Drop support ──────────────────────────────────────────
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasText():
             event.acceptProposedAction()
             self.setStyleSheet(self._base_qss(highlight=True))
 
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasText():
+            event.acceptProposedAction()
+            self._show_drop_indicator(event.position().toPoint())
+
     def dragLeaveEvent(self, event):
         self.setStyleSheet(self._base_qss())
+        self._hide_drop_indicator()
 
     def dropEvent(self, event: QDropEvent):
         task_id = event.mimeData().text()
+        drop_index = self._get_drop_index(event.position().toPoint())
         self.task_dropped.emit(task_id, self.quadrant)
+        # Emit position signal for reordering
+        self.task_dropped_at.emit(task_id, self.quadrant, drop_index)
         event.acceptProposedAction()
         self.setStyleSheet(self._base_qss())
+        self._hide_drop_indicator()

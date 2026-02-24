@@ -9,15 +9,22 @@ from typing import List, Tuple
 
 from models import Task
 
-# When frozen (PyInstaller .exe), __file__ points to a temp dir that vanishes.
-# Use the directory containing the .exe (or the script dir in dev).
-if getattr(sys, "frozen", False):
-    _APP_DIR = os.path.dirname(sys.executable)
-else:
-    _APP_DIR = os.path.dirname(os.path.abspath(__file__))
+from pathlib import Path
 
-DATA_FILE = os.path.join(_APP_DIR, "tasks.json")
+# Use the user's APPDATA directory to guarantee write permissions
+# and ensure tasks survive .exe moves or rebuilds.
+def _get_data_dir() -> Path:
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return Path(appdata) / "EisenhowerMatrix"
+    return Path.home() / ".eisenhower_matrix"
 
+_APP_DIR = _get_data_dir()
+_APP_DIR.mkdir(parents=True, exist_ok=True)
+
+DATA_FILE = str(_APP_DIR / "tasks.json")
+DATA_IDEAS_FILE = str(_APP_DIR / "ideas.json")
 
 def _read_json(path: str) -> dict:
     if not os.path.exists(path):
@@ -64,4 +71,17 @@ def save_bin(bin_tasks: List[Task], path: str = DATA_FILE) -> None:
     """Save bin tasks (preserves active tasks)."""
     data = _read_json(path)
     data["bin"] = [t.to_dict() for t in bin_tasks]
+    _write_json(data, path)
+
+
+def load_ideas(path: str = DATA_IDEAS_FILE) -> List[Task]:
+    """Load ideas from JSON file."""
+    data = _read_json(path)
+    return [Task.from_dict(t) for t in data.get("ideas", [])]
+
+
+def save_ideas(ideas: List[Task], path: str = DATA_IDEAS_FILE) -> None:
+    """Save ideas to JSON file."""
+    data = _read_json(path)
+    data["ideas"] = [t.to_dict() for t in ideas]
     _write_json(data, path)

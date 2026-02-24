@@ -19,6 +19,8 @@ class Task:
     deleted_at: Optional[str] = None  # ISO date when moved to bin
     drive_link: Optional[str] = None   # Google Drive URL
     folder_path: Optional[str] = None  # Project folder path
+    status: Optional[str] = None       # tervezes | folyamatban | elvegzett
+    order: int = 0                     # vertical sort order within quadrant
 
     def is_overdue(self) -> bool:
         """Check if the task's deadline has passed."""
@@ -51,6 +53,8 @@ class Task:
             "deleted_at": self.deleted_at,
             "drive_link": self.drive_link,
             "folder_path": self.folder_path,
+            "status": self.status,
+            "order": self.order,
         }
 
     @classmethod
@@ -65,4 +69,6 @@ class Task:
             deleted_at=data.get("deleted_at"),
             drive_link=data.get("drive_link"),
             folder_path=data.get("folder_path"),
+            status=data.get("status"),
+            order=data.get("order", 0),
         )

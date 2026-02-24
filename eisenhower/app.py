@@ -31,11 +31,14 @@ from PyQt6.QtWidgets import (
 from datetime import date
 
 from models import Task
-from storage import load_tasks, save_tasks, load_bin, save_bin
+from storage import load_tasks, save_tasks, load_bin, save_bin, load_ideas, save_ideas
 from widgets.quadrant import QuadrantPanel, QUADRANT_NAMES_CLEAN
 from widgets.task_card import QUADRANT_ACCENT_COLORS
 from widgets.detail_panel import DetailPanel
 from widgets.inbox_panel import InboxPanel
+from widgets.ideas_panel import IdeasPanel
+from widgets.completed_panel import CompletedPanel
+from widgets.sidebar import SidebarSystem
 
 # ── MD3 Design Tokens ────────────────────────────────────────
 _BG = "#0F0F0F"
@@ -447,6 +450,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Eisenhower Mátrix")
         self.setMinimumSize(QSize(1200, 800))
         self.tasks: List[Task] = load_tasks()
+        self.ideas: List[Task] = load_ideas()
         self.bin_tasks: List[Task] = load_bin()
         self.filter_text = ""
         self._setup_ui()
@@ -517,34 +521,6 @@ class MainWindow(QMainWindow):
         self.search_bar.textChanged.connect(self._on_search)
         top_bar.addWidget(self.search_bar)
 
-        # Inbox toggle button
-        self.inbox_btn = QPushButton("📥  Beérkező")
-        self.inbox_btn.setFont(QFont("Segoe UI Variable", 12, QFont.Weight.Medium))
-        self.inbox_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.inbox_btn.setCheckable(True)
-        self.inbox_btn.setChecked(True)
-        self.inbox_btn.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {_SURFACE_VARIANT};
-                color: {_SECONDARY_TEXT};
-                border: 1px solid {_BORDER};
-                border-radius: 8px;
-                padding: 8px 16px;
-                font-family: {_FONT};
-            }}
-            QPushButton:hover {{
-                background-color: {_BORDER};
-                color: {_PRIMARY_TEXT};
-            }}
-            QPushButton:checked {{
-                background-color: rgba(167,139,250,0.15);
-                color: #A78BFA;
-                border-color: rgba(167,139,250,0.3);
-            }}
-        """)
-        self.inbox_btn.toggled.connect(self._toggle_inbox)
-        top_bar.addWidget(self.inbox_btn)
-
         # Bin button
         self.bin_btn = QPushButton("🗑️  Kuka")
         self.bin_btn.setFont(QFont("Segoe UI Variable", 12, QFont.Weight.Medium))
@@ -569,18 +545,29 @@ class MainWindow(QMainWindow):
 
         root_layout.addWidget(top_bar_frame)
 
-        # ── Inbox + Quadrant grid + detail panel ──────────────
         content_row = QHBoxLayout()
         content_row.setSpacing(0)
 
-        # Inbox panel (left sidebar)
+        # Inbox panel
         self.inbox_panel = InboxPanel()
         self.inbox_panel.task_deleted.connect(self._delete_task)
         self.inbox_panel.task_edit_requested.connect(self._edit_task)
         self.inbox_panel.task_clicked.connect(self._show_detail)
         self.inbox_panel.task_dropped.connect(self._move_task)
         self.inbox_panel.quick_add.connect(self._quick_add_inbox)
-        content_row.addWidget(self.inbox_panel)
+        
+        # Ideas panel
+        self.ideas_panel = IdeasPanel()
+        self.ideas_panel.idea_deleted.connect(self._delete_idea)
+        self.ideas_panel.idea_added.connect(self._add_idea)
+        
+        # Completed panel
+        self.completed_panel = CompletedPanel()
+        self.completed_panel.perm_delete_requested.connect(self._perm_delete_completed)
+        
+        # Combined custom sidebar layout
+        self.sidebar_system = SidebarSystem(self.inbox_panel, self.ideas_panel, self.completed_panel)
+        content_row.addWidget(self.sidebar_system)
 
         grid = QGridLayout()
         grid.setSpacing(12)
@@ -593,7 +580,7 @@ class MainWindow(QMainWindow):
             panel.task_deleted.connect(self._delete_task)
             panel.task_edit_requested.connect(self._edit_task)
             panel.task_clicked.connect(self._show_detail)
-            panel.task_dropped.connect(self._move_task)
+            panel.task_dropped_at.connect(self._move_task_at)
             panel.add_task_requested.connect(self._add_task)
             grid.addWidget(panel, row, col)
             self.quadrants[q] = panel
@@ -617,9 +604,12 @@ class MainWindow(QMainWindow):
         for panel in self.quadrants.values():
             panel.refresh(self.tasks, self.filter_text)
         self.inbox_panel.refresh(self.tasks, self.filter_text)
+        self.ideas_panel.refresh(self.ideas)
+        self.completed_panel.refresh(self.tasks)
 
     def _save_and_refresh(self):
         save_tasks(self.tasks)
+        save_ideas(self.ideas)
         self._refresh_all()
 
     def _on_search(self, text: str):
@@ -663,10 +653,55 @@ class MainWindow(QMainWindow):
             self._refresh_all()
 
     def _move_task(self, task_id: str, new_quadrant: int):
+        if task_id.startswith("idea:"):
+            real_id = task_id.split(":", 1)[1]
+            idea = next((i for i in self.ideas if i.id == real_id), None)
+            if idea:
+                self.ideas.remove(idea)
+                idea.quadrant = new_quadrant
+                self.tasks.append(idea)
+                self._save_and_refresh()
+            return
+
         task = self._find_task(task_id)
         if task and task.quadrant != new_quadrant:
             task.quadrant = new_quadrant
             self._save_and_refresh()
+
+    def _move_task_at(self, task_id: str, new_quadrant: int, position: int):
+        """Move a task to a specific position within a quadrant."""
+        if task_id.startswith("idea:"):
+            real_id = task_id.split(":", 1)[1]
+            idea = next((i for i in self.ideas if i.id == real_id), None)
+            if not idea:
+                return
+            self.ideas.remove(idea)
+            idea.quadrant = new_quadrant
+            task = idea
+            self.tasks.append(idea)
+        else:
+            task = self._find_task(task_id)
+
+        if not task:
+            return
+
+        task.quadrant = new_quadrant
+
+        # Get all tasks in the target quadrant sorted by order, excluding the moved one
+        siblings = sorted(
+            [t for t in self.tasks if t.quadrant == new_quadrant and t.id != task.id],
+            key=lambda t: t.order,
+        )
+
+        # Insert at position
+        position = max(0, min(position, len(siblings)))
+        siblings.insert(position, task)
+
+        # Reassign order values
+        for i, t in enumerate(siblings):
+            t.order = i
+
+        self._save_and_refresh()
 
     def _find_task(self, task_id: str) -> Optional[Task]:
         for t in self.tasks:
@@ -706,10 +741,30 @@ class MainWindow(QMainWindow):
         """The detail panel changed a task field — save and refresh."""
         self._save_and_refresh()
 
-    def _toggle_inbox(self, visible: bool):
-        self.inbox_panel.setVisible(visible)
-
     def _quick_add_inbox(self, title: str):
         task = Task(title=title, quadrant=0)
         self.tasks.append(task)
         self._save_and_refresh()
+
+    def _add_idea(self, title: str):
+        task = Task(title=title, quadrant=0)
+        self.ideas.append(task)
+        self._save_and_refresh()
+
+    def _delete_idea(self, task_id: str):
+        idea = next((i for i in self.ideas if i.id == task_id), None)
+        if idea:
+            self.ideas.remove(idea)
+            self._save_and_refresh()
+
+    def _perm_delete_completed(self, task_id: str):
+        reply = QMessageBox.question(
+            self,
+            "Feladat végleges törlése",
+            "Biztosan véglegesen törölni szeretnéd ezt a feladatot?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.tasks = [t for t in self.tasks if t.id != task_id]
+            self._save_and_refresh()

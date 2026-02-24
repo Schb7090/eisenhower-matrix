@@ -69,7 +69,6 @@ class InboxPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("InboxPanel")
-        self.setFixedWidth(280)
         self.setAcceptDrops(True)
         self.setStyleSheet(f"""
             #InboxPanel {{
@@ -169,11 +168,14 @@ class InboxPanel(QFrame):
             if item.widget():
                 item.widget().deleteLater()
 
-        inbox_tasks = [
-            t for t in tasks
-            if t.quadrant == 0
-            and (not filter_text or filter_text.lower() in t.title.lower())
-        ]
+        inbox_tasks = sorted(
+            [
+                t for t in tasks
+                if t.quadrant == 0
+                and (not filter_text or filter_text.lower() in t.title.lower())
+            ],
+            key=lambda t: t.order,
+        )
 
         for task in inbox_tasks:
             card = TaskCard(task)
