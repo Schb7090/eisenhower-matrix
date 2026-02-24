@@ -1,0 +1,78 @@
+# Eisenhower Matrix Desktop App
+
+## Project Overview
+Build a Windows desktop application implementing the Eisenhower Matrix (urgent/important task prioritization). This is a personal productivity tool for a single user.
+
+## Technology Stack
+- **Language:** Python 3.11+
+- **UI Framework:** PyQt6
+- **Data Storage:** JSON file (local persistence)
+- **Target OS:** Windows 10/11
+
+## Features Required
+
+### Core Features
+1. **4-Quadrant Matrix View** - Display tasks in a 2x2 grid:
+   - Q1: Urgent + Important (red)
+   - Q2: Not Urgent + Important (blue)
+   - Q3: Urgent + Not Important (yellow/orange)
+   - Q4: Not Urgent + Not Important (gray)
+
+2. **Task Management**
+   - Add new task (title, description, deadline, quadrant)
+   - Delete task
+   - Edit task (double-click to edit)
+
+3. **Drag & Drop** - Drag tasks between quadrants using PyQt6 drag-and-drop
+
+4. **Deadline Support** - Each task can have an optional deadline date; show overdue tasks with red highlight
+
+5. **Color Coding** - Each quadrant has distinct background color; tasks inherit quadrant color
+
+6. **Search / Filter** - Search bar at top filters tasks by title in real-time across all quadrants
+
+7. **Persistence** - Auto-save to `tasks.json` in app directory on every change; load on startup
+
+## Data Model
+```json
+{
+  "tasks": [
+    {
+      "id": "uuid",
+      "title": "Task title",
+      "description": "Optional description",
+      "quadrant": 1,
+      "deadline": "2026-03-01",
+      "created_at": "2026-02-23"
+    }
+  ]
+}
+```
+
+## UI Layout
+- Main window: minimum 1200x800px, resizable
+- Top bar: app title + search bar
+- Main area: 2x2 grid of quadrant panels
+- Each quadrant: header with name/count + scrollable task list + "Add task" button
+- Task card: shows title, deadline (if set), delete button
+
+## Code Structure
+```
+eisenhower/
+├── main.py          # Entry point
+├── app.py           # Main window
+├── models.py        # Task data model
+├── storage.py       # JSON load/save
+├── widgets/
+│   ├── quadrant.py  # Quadrant panel widget
+│   └── task_card.py # Individual task card widget
+└── tasks.json       # Auto-created data file
+```
+
+## Instructions for Claude Code
+1. Create all files from scratch
+2. Use PyQt6 throughout - no mixing with other UI libraries
+3. Implement drag-and-drop using QDrag / QDropEvent
+4. All text in Hungarian (UI labels, button names, etc.)
+5. Run `pip install PyQt6` if needed
+6. Make sure the app runs with `python main.py`
